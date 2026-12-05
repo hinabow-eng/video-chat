@@ -60,17 +60,28 @@
             }
         }
         .video-box {
-            background: #000;
+            background: #1a1a1a;
             border-radius: 8px;
             overflow: hidden;
             position: relative;
             aspect-ratio: 4 / 3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
         video {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            transform: scaleX(-1); /* 鏡写し表示 */
+            transform: scaleX(-1);
+        }
+        .video-placeholder {
+            color: #ccc;
+            font-size: 14px;
+            padding: 12px;
+            text-align: center;
+            position: relative;
+            z-index: 1;
         }
         .video-label {
             position: absolute;
@@ -81,6 +92,7 @@
             padding: 2px 8px;
             border-radius: 4px;
             font-size: 12px;
+            z-index: 2;
         }
         /* 文字チャットエリア */
         .chat-box {
@@ -145,11 +157,13 @@
         </div>
         <div class="video-grid">
             <div class="video-box">
-                <video id="local-video" autoplay playsinline muted></video>
+                <video id="local-video" autoplay playsinline muted style="display:none;"></video>
+                <div id="local-placeholder" class="video-placeholder">カメラを起動中...</div>
                 <div class="video-label">自分</div>
             </div>
             <div class="video-box">
-                <video id="remote-video" autoplay playsinline></video>
+                <video id="remote-video" autoplay playsinline style="display:none;"></video>
+                <div id="remote-placeholder" class="video-placeholder">相手の映像待ち / カメラOFF</div>
                 <div class="video-label">相手</div>
             </div>
         </div>
@@ -163,138 +177,3 @@
         </div>
     </div>
 </div>
-
-<script>
-    const socket = io();
-    let localStream;
-    let peerConnection;
-    let roomName = "";
-    const myId = "ユーザー" + Math.floor(Math.random() * 1000);
-
-    // Googleの無料STUNサーバーを使用
-    const rtcConfig = {
-        iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' }
-        ]
-    };
-
-    async function joinRoom() {
-        roomName = document.getElementById('room-input').value.trim();
-        if (!roomName) return alert("合言葉を入力してください");
-
-        try {
-            // カメラのみ取得（音声はfalse）
-            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-            document.getElementById('local-video').srcObject = localStream;
-        } catch (err) {
-            alert("カメラの起動に失敗しました。カメラの許可を確認してください。\n" + err);
-            return;
-        }
-
-        document.getElementById('join-screen').style.display = 'none';
-        document.getElementById('chat-screen').style.display = 'block';
-        document.getElementById('current-room').textContent = roomName;
-
-        socket.emit('join', { room: roomName });
-        addSystemMessage("入室しました。相手の入室を待っています...");
-    }
-
-    function createPeerConnection() {
-        peerConnection = new RTCPeerConnection(rtcConfig);
-
-        // 自分のカメラ映像を接続に追加
-        localStream.getTracks().forEach(track => {
-            peerConnection.addTrack(track, localStream);
-        });
-
-        // 相手の映像が届いたら表示
-        peerConnection.ontrack = (event) => {
-            document.getElementById('remote-video').srcObject = event.streams[0];
-        };
-
-        // 通信経路候補（ICE Candidate）が見つかったら相手に送る
-        peerConnection.onicecandidate = (event) => {
-            if (event.candidate) {
-                socket.emit('signal', {
-                    room: roomName,
-                    type: 'candidate',
-                    candidate: event.candidate
-                });
-            }
-        };
-    }
-
-    // 2人目が入室してきたときの処理（1人目が発信側になる）
-    socket.on('user_joined', async () => {
-        addSystemMessage("相手が入室しました。映像を接続します...");
-        createPeerConnection();
-        const offer = await peerConnection.createOffer();
-        await peerConnection.setLocalDescription(offer);
-        socket.emit('signal', {
-            room: roomName,
-            type: 'offer',
-            offer: offer
-        });
-    });
-
-    // WebRTCの接続信号を受信したときの処理
-    socket.on('signal', async (data) => {
-        if (!peerConnection) {
-            createPeerConnection();
-        }
-
-        if (data.type === 'offer') {
-            await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
-            const answer = await peerConnection.createAnswer();
-            await peerConnection.setLocalDescription(answer);
-            socket.emit('signal', {
-                room: roomName,
-                type: 'answer',
-                answer: answer
-            });
-        } else if (data.type === 'answer') {
-            await peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
-        } else if (data.type === 'candidate') {
-            await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
-        }
-    });
-
-    // 文字チャット送信
-    function sendMessage() {
-        const input = document.getElementById('msg-input');
-        const text = input.value.trim();
-        if (!text) return;
-
-        socket.emit('chat_message', {
-            room: roomName,
-            sender: myId,
-            message: text
-        });
-        input.value = '';
-    }
-
-    // 文字チャット受信
-    socket.on('chat_message', (data) => {
-        const div = document.createElement('div');
-        div.className = 'msg';
-        const isMe = data.sender === myId;
-        div.innerHTML = `<span class="msg-sender">${isMe ? '自分' : '相手'}:</span><span>${escapeHtml(data.message)}</span>`;
-        const messages = document.getElementById('messages');
-        messages.appendChild(div);
-        messages.scrollTop = messages.scrollHeight;
-    });
-
-    function addSystemMessage(text) {
-        const div = document.createElement('div');
-        div.style.color = '#888';
-        div.style.fontSize = '13px';
-        div.textContent = text;
-        document.getElementById('messages').appendChild(div);
-    }
-
-    function escapeHtml(str) {
-        return str.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    }
-</script>
-</body>
-</html>
