@@ -164,4 +164,212 @@
             <div class="video-box">
                 <video id="remote-video" autoplay playsinline style="display:none;"></video>
                 <div id="remote-placeholder" class="video-placeholder">相手の映像待ち / カメラOFF</div>
-                <div class="video-
+                <div class="video-label">相手</div>
+            </div>
+        </div>
+
+        <div class="chat-box">
+            <div id="messages"></div>
+            <div class="input-row">
+                <input type="text" id="msg-input" placeholder="メッセージを入力..." onkeypress="if(event.key==='Enter') sendMessage()">
+                <button onclick="sendMessage()">送信</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const socket = io();
+    let localStream = null;
+    let peerConnection = null;
+    let roomName = "";
+    const myId = "ユーザー" + Math.floor(Math.random() * 1000);
+    const pendingCandidates = [];
+
+    const rtcConfig = {
+        iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' }
+        ]
+    };
+
+    async function joinRoom() {
+        const roomInput = document.getElementById('room-input');
+        const joinBtn = document.getElementById('join-btn');
+        roomName = roomInput.value.trim();
+        if (!roomName) {
+            alert("合言葉を入力してください");
+            return;
+        }
+
+        joinBtn.disabled = true;
+
+        const localVideo = document.getElementById('local-video');
+        const localPlaceholder = document.getElementById('local-placeholder');
+
+        try {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error("getUserMedia unavailable");
+            }
+            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            localVideo.srcObject = localStream;
+            localVideo.style.display = 'block';
+            localPlaceholder.style.display = 'none';
+        } catch (err) {
+            localStream = null;
+            localVideo.style.display = 'none';
+            localPlaceholder.style.display = 'block';
+            localPlaceholder.textContent = "カメラ未許可または利用不可（文字チャットは利用可能）";
+        }
+
+        document.getElementById('join-screen').style.display = 'none';
+        document.getElementById('chat-screen').style.display = 'block';
+        document.getElementById('current-room').textContent = roomName;
+
+        socket.emit('join', { room: roomName });
+        addSystemMessage(
+            localStream
+                ? "入室しました。相手の入室を待っています..."
+                : "カメラなしで入室しました。文字チャットが使えます。"
+        );
+    }
+
+    function createPeerConnection() {
+        if (peerConnection) return peerConnection;
+
+        const pc = new RTCPeerConnection(rtcConfig);
+        peerConnection = pc;
+
+        const videoTracks = localStream ? localStream.getVideoTracks() : [];
+        if (videoTracks.length > 0) {
+            videoTracks.forEach(track => {
+                pc.addTrack(track, localStream);
+            });
+        } else {
+            // 自分の映像がなくても相手の映像を受信できるよう受信専用トランシーバーを追加
+            pc.addTransceiver('video', { direction: 'recvonly' });
+        }
+
+        pc.ontrack = (event) => {
+            const remoteVideo = document.getElementById('remote-video');
+            const remotePlaceholder = document.getElementById('remote-placeholder');
+            if (event.streams && event.streams[0]) {
+                remoteVideo.srcObject = event.streams[0];
+            } else if (event.track) {
+                let inbound = remoteVideo.srcObject;
+                if (!inbound) {
+                    inbound = new MediaStream();
+                    remoteVideo.srcObject = inbound;
+                }
+                inbound.addTrack(event.track);
+            }
+            remoteVideo.style.display = 'block';
+            remotePlaceholder.style.display = 'none';
+        };
+
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                socket.emit('signal', {
+                    room: roomName,
+                    type: 'candidate',
+                    candidate: event.candidate
+                });
+            }
+        };
+
+        return pc;
+    }
+
+    async function flushPendingCandidates(pc) {
+        while (pendingCandidates.length > 0) {
+            const cand = pendingCandidates.shift();
+            try {
+                await pc.addIceCandidate(new RTCIceCandidate(cand));
+            } catch (e) {
+                console.error("Pending ICE candidate error:", e);
+            }
+        }
+    }
+
+    socket.on('user_joined', async () => {
+        try {
+            addSystemMessage("相手が入室しました。接続しています...");
+            const pc = createPeerConnection();
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            socket.emit('signal', {
+                room: roomName,
+                type: 'offer',
+                offer: offer
+            });
+        } catch (err) {
+            console.error("Offer creation error:", err);
+            addSystemMessage("映像接続の開始に失敗しましたが、文字チャットは利用できます。");
+        }
+    });
+
+    socket.on('signal', async (data) => {
+        try {
+            const pc = createPeerConnection();
+
+            if (data.type === 'offer') {
+                await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+                await flushPendingCandidates(pc);
+                const answer = await pc.createAnswer();
+                await pc.setLocalDescription(answer);
+                socket.emit('signal', {
+                    room: roomName,
+                    type: 'answer',
+                    answer: answer
+                });
+            } else if (data.type === 'answer') {
+                await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+                await flushPendingCandidates(pc);
+            } else if (data.type === 'candidate' && data.candidate) {
+                if (pc.remoteDescription && pc.remoteDescription.type) {
+                    await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+                } else {
+                    pendingCandidates.push(data.candidate);
+                }
+            }
+        } catch (err) {
+            console.error("Signal handling error:", err);
+        }
+    });
+
+    function sendMessage() {
+        const input = document.getElementById('msg-input');
+        const text = input.value.trim();
+        if (!text) return;
+
+        socket.emit('chat_message', {
+            room: roomName,
+            sender: myId,
+            message: text
+        });
+        input.value = '';
+    }
+
+    socket.on('chat_message', (data) => {
+        const div = document.createElement('div');
+        div.className = 'msg';
+        const isMe = data.sender === myId;
+        div.innerHTML = `<span class="msg-sender">${isMe ? '自分' : '相手'}:</span><span>${escapeHtml(data.message)}</span>`;
+        const messages = document.getElementById('messages');
+        messages.appendChild(div);
+        messages.scrollTop = messages.scrollHeight;
+    });
+
+    function addSystemMessage(text) {
+        const div = document.createElement('div');
+        div.style.color = '#888';
+        div.style.fontSize = '13px';
+        div.textContent = text;
+        document.getElementById('messages').appendChild(div);
+    }
+
+    function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+</script>
+</body>
+</html>
