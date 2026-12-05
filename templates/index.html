@@ -147,7 +147,7 @@
         <p>同じ「合言葉」を入力すると繋がります</p>
         <input type="text" id="room-input" placeholder="合言葉（例: room1）" required>
         <br>
-        <button onclick="joinRoom()">入室する</button>
+        <button id="join-btn" onclick="joinRoom()">入室する</button>
     </div>
 
     <!-- チャット画面 -->
@@ -164,16 +164,4 @@
             <div class="video-box">
                 <video id="remote-video" autoplay playsinline style="display:none;"></video>
                 <div id="remote-placeholder" class="video-placeholder">相手の映像待ち / カメラOFF</div>
-                <div class="video-label">相手</div>
-            </div>
-        </div>
-
-        <div class="chat-box">
-            <div id="messages"></div>
-            <div class="input-row">
-                <input type="text" id="msg-input" placeholder="メッセージを入力..." onkeypress="if(event.key==='Enter') sendMessage()">
-                <button onclick="sendMessage()">送信</button>
-            </div>
-        </div>
-    </div>
-</div>
+                <div class="video-
