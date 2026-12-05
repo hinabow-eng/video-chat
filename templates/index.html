@@ -48,6 +48,36 @@
         #chat-screen {
             display: none;
         }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .camera-controls {
+            display: flex;
+            gap: 8px;
+        }
+        .camera-controls button {
+            padding: 6px 14px;
+            font-size: 14px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            color: #fff;
+        }
+        #cam-on-btn {
+            background: #198754;
+        }
+        #cam-off-btn {
+            background: #dc3545;
+        }
+        .camera-controls button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
         .video-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -152,9 +182,16 @@
 
     <!-- チャット画面 -->
     <div id="chat-screen">
-        <div style="margin-bottom: 8px;">
-            合言葉: <strong id="current-room"></strong>
+        <div class="top-bar">
+            <div>
+                合言葉: <strong id="current-room"></strong>
+            </div>
+            <div class="camera-controls">
+                <button id="cam-on-btn" onclick="turnCameraOn()">カメラON</button>
+                <button id="cam-off-btn" onclick="turnCameraOff()">カメラOFF</button>
+            </div>
         </div>
+
         <div class="video-grid">
             <div class="video-box">
                 <video id="local-video" autoplay playsinline muted style="display:none;"></video>
@@ -182,6 +219,7 @@
     const socket = io();
     let localStream = null;
     let peerConnection = null;
+    let videoSender = null;
     let roomName = "";
     const myId = "ユーザー" + Math.floor(Math.random() * 1000);
     const pendingCandidates = [];
@@ -191,6 +229,27 @@
             { urls: 'stun:stun.l.google.com:19302' }
         ]
     };
+
+    function updateCameraButtons(isOn) {
+        document.getElementById('cam-on-btn').disabled = isOn;
+        document.getElementById('cam-off-btn').disabled = !isOn;
+    }
+
+    async function startLocalCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("getUserMedia unavailable");
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        localStream = stream;
+
+        const localVideo = document.getElementById('local-video');
+        const localPlaceholder = document.getElementById('local-placeholder');
+        localVideo.srcObject = stream;
+        localVideo.style.display = 'block';
+        localPlaceholder.style.display = 'none';
+        updateCameraButtons(true);
+        return stream;
+    }
 
     async function joinRoom() {
         const roomInput = document.getElementById('room-input');
@@ -207,18 +266,13 @@
         const localPlaceholder = document.getElementById('local-placeholder');
 
         try {
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                throw new Error("getUserMedia unavailable");
-            }
-            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-            localVideo.srcObject = localStream;
-            localVideo.style.display = 'block';
-            localPlaceholder.style.display = 'none';
+            await startLocalCamera();
         } catch (err) {
             localStream = null;
             localVideo.style.display = 'none';
             localPlaceholder.style.display = 'block';
-            localPlaceholder.textContent = "カメラ未許可または利用不可（文字チャットは利用可能）";
+            localPlaceholder.textContent = "カメラOFF（右上の「カメラON」で後から有効化できます）";
+            updateCameraButtons(false);
         }
 
         document.getElementById('join-screen').style.display = 'none';
@@ -229,8 +283,67 @@
         addSystemMessage(
             localStream
                 ? "入室しました。相手の入室を待っています..."
-                : "カメラなしで入室しました。文字チャットが使えます。"
+                : "カメラOFFで入室しました。文字チャットが使えます。"
         );
+    }
+
+    async function turnCameraOn() {
+        try {
+            const stream = await startLocalCamera();
+            const newTrack = stream.getVideoTracks()[0];
+
+            if (peerConnection && newTrack) {
+                if (videoSender) {
+                    await videoSender.replaceTrack(newTrack);
+                } else {
+                    const transceiver = peerConnection.getTransceivers().find(
+                        t => t.receiver && t.receiver.track && t.receiver.track.kind === 'video'
+                    );
+                    if (transceiver) {
+                        transceiver.direction = 'sendrecv';
+                        await transceiver.sender.replaceTrack(newTrack);
+                        videoSender = transceiver.sender;
+                    } else {
+                        videoSender = peerConnection.addTrack(newTrack, stream);
+                    }
+                }
+                // カメラOFF状態で接続開始していた場合のために再ネゴシエーションを送る
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+                socket.emit('signal', {
+                    room: roomName,
+                    type: 'offer',
+                    offer: offer
+                });
+            }
+            addSystemMessage("自分のカメラをONにしました。");
+        } catch (err) {
+            alert("カメラを起動できませんでした。\nブラウザのアドレスバー左側の設定アイコンから「カメラ」を許可してから再度お試しください。");
+            updateCameraButtons(false);
+        }
+    }
+
+    async function turnCameraOff() {
+        if (localStream) {
+            localStream.getTracks().forEach(track => track.stop());
+            localStream = null;
+        }
+        if (videoSender) {
+            try {
+                await videoSender.replaceTrack(null);
+            } catch (e) {
+                console.error("replaceTrack(null) error:", e);
+            }
+        }
+
+        const localVideo = document.getElementById('local-video');
+        const localPlaceholder = document.getElementById('local-placeholder');
+        localVideo.srcObject = null;
+        localVideo.style.display = 'none';
+        localPlaceholder.style.display = 'block';
+        localPlaceholder.textContent = "カメラOFF中";
+        updateCameraButtons(false);
+        addSystemMessage("自分のカメラをOFFにしました。");
     }
 
     function createPeerConnection() {
@@ -241,12 +354,10 @@
 
         const videoTracks = localStream ? localStream.getVideoTracks() : [];
         if (videoTracks.length > 0) {
-            videoTracks.forEach(track => {
-                pc.addTrack(track, localStream);
-            });
+            videoSender = pc.addTrack(videoTracks[0], localStream);
         } else {
-            // 自分の映像がなくても相手の映像を受信できるよう受信専用トランシーバーを追加
-            pc.addTransceiver('video', { direction: 'recvonly' });
+            const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
+            videoSender = transceiver.sender;
         }
 
         pc.ontrack = (event) => {
