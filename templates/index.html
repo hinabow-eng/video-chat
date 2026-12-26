@@ -1,486 +1,812 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>シンプル ビデオ＆文字チャット</title>
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-    <style>
-        body {
-            font-family: sans-serif;
-            margin: 0;
-            padding: 16px;
-            background: #f4f5f7;
-            color: #333;
-        }
-        .container {
-            max-width: 900px;
-            margin: 0 auto;
-        }
-        /* 入室画面 */
-        #join-screen {
-            background: #fff;
-            padding: 24px;
-            border-radius: 8px;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-            max-width: 400px;
-            margin: 40px auto;
-            text-align: center;
-        }
-        #join-screen input {
-            width: 80%;
-            padding: 10px;
-            margin: 12px 0;
-            font-size: 16px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-        }
-        #join-screen button {
-            padding: 10px 24px;
-            font-size: 16px;
-            background: #0066cc;
-            color: #fff;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-        /* チャット画面 */
-        #chat-screen {
-            display: none;
-        }
-        .top-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 12px;
-        }
-        .camera-controls {
-            display: flex;
-            gap: 8px;
-        }
-        .camera-controls button {
-            padding: 6px 14px;
-            font-size: 14px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            color: #fff;
-        }
-        #cam-on-btn {
-            background: #198754;
-        }
-        #cam-off-btn {
-            background: #dc3545;
-        }
-        .camera-controls button:disabled {
-            opacity: 0.45;
-            cursor: not-allowed;
-        }
-        .video-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-            margin-bottom: 16px;
-        }
-        @media (max-width: 600px) {
-            .video-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-        .video-box {
-            background: #1a1a1a;
-            border-radius: 8px;
-            overflow: hidden;
-            position: relative;
-            aspect-ratio: 4 / 3;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        video {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            transform: scaleX(-1);
-        }
-        .video-placeholder {
-            color: #ccc;
-            font-size: 14px;
-            padding: 12px;
-            text-align: center;
-            position: relative;
-            z-index: 1;
-        }
-        .video-label {
-            position: absolute;
-            bottom: 8px;
-            left: 8px;
-            background: rgba(0,0,0,0.6);
-            color: #fff;
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-size: 12px;
-            z-index: 2;
-        }
-        /* 文字チャットエリア */
-        .chat-box {
-            background: #fff;
-            border-radius: 8px;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-            padding: 12px;
-        }
-        #messages {
-            height: 200px;
-            overflow-y: auto;
-            border-bottom: 1px solid #eee;
-            padding-bottom: 8px;
-            margin-bottom: 8px;
-        }
-        .msg {
-            margin: 6px 0;
-            line-height: 1.4;
-        }
-        .msg-sender {
-            font-weight: bold;
-            margin-right: 6px;
-            color: #0066cc;
-        }
-        .input-row {
-            display: flex;
-            gap: 8px;
-        }
-        .input-row input {
-            flex: 1;
-            padding: 10px;
-            font-size: 16px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-        }
-        .input-row button {
-            padding: 10px 20px;
-            font-size: 16px;
-            background: #0066cc;
-            color: #fff;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ペンギン会議室</title>
+<meta name="theme-color" content="#ffd84d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%2314305a'/%3E%3Cellipse cx='50' cy='62' rx='34' ry='32' fill='%23fff'/%3E%3Ccircle cx='35' cy='48' r='6' fill='%2314305a'/%3E%3Ccircle cx='65' cy='48' r='6' fill='%2314305a'/%3E%3Cpath d='M38 58h24L50 74z' fill='%23ff8a2b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&family=Mochiy+Pop+One&display=swap" rel="stylesheet">
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+:root {
+    --ink: #14305a;      /* ペンギンの紺 */
+    --sun: #ffd84d;      /* 空 */
+    --sea: #2f9fd8;      /* 海 */
+    --ice: #d8f1fb;      /* 氷のかげ */
+    --coral: #ff5d73;    /* マフラー */
+    --beak: #ff8a2b;     /* くちばし */
+    --pop: 'Mochiy Pop One', 'Hiragino Maru Gothic ProN', 'M PLUS Rounded 1c', sans-serif;
+    --text: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    margin: 0;
+    font-family: var(--text);
+    font-weight: 500;
+    color: var(--ink);
+    background: var(--sun);
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .6; }
+:focus-visible { outline: 4px solid var(--coral); outline-offset: 3px; }
+h1, h2, h3, p { margin: 0; }
+
+/* ---------- TOPページ ---------- */
+#top-screen {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.title { text-align: center; padding: clamp(28px, 6vh, 64px) 16px 0; }
+.title h1 {
+    font-family: var(--pop);
+    font-weight: 400;
+    font-size: clamp(38px, 9.5vw, 92px);
+    line-height: 1.15;
+    letter-spacing: -.02em;
+}
+.title p { margin-top: 10px; font-size: clamp(15px, 2.2vw, 19px); }
+.sea {
+    flex: 1;
+    position: relative;
+    margin-top: clamp(16px, 4vh, 40px);
+    padding: 0 20px 56px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: clamp(24px, 5vw, 72px);
+}
+.sea::before {            /* 海。氷の途中から下をぬる */
+    content: '';
+    position: absolute;
+    inset: 200px 0 0;
+    background: var(--sea);
+    border-top: 5px solid var(--ink);
+}
+.floe {
+    position: relative;
+    width: min(420px, 100%);
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: center;
+}
+.floe svg { display: block; width: 100%; height: 168px; margin-bottom: -10px; position: relative; z-index: 1; pointer-events: none; }
+.slab {
+    display: block;
+    background: #fff;
+    border: 5px solid var(--ink);
+    border-radius: 34px 26px 60px 46px / 26px 30px 54px 70px;
+    box-shadow: inset 0 -20px 0 var(--ice);
+    padding: 24px 18px 40px;
+    transition: transform .15s;
+}
+.floe:nth-child(2) .slab { border-radius: 26px 36px 44px 64px / 30px 24px 72px 50px; }
+.floe:hover .slab { background: #fffbe6; }
+.floe:active .slab { transform: translateY(5px); }
+.slab b { display: block; font-family: var(--pop); font-weight: 400; font-size: clamp(23px, 3.2vw, 30px); }
+.slab span { display: block; margin-top: 8px; font-size: 15px; line-height: 1.6; }
+@media (max-width: 720px) {
+    .sea { flex-direction: column; align-items: center; gap: 12px; }
+    .sea::before { inset: 170px 0 0; }
+    .floe svg { height: 138px; }
+}
+
+/* まばたき */
+.lid { transform: scaleY(0); transform-box: fill-box; transform-origin: top; animation: blink 5s infinite; }
+@keyframes blink { 0%, 95%, 100% { transform: scaleY(0); } 97% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .lid { animation: none; } .slab { transition: none; } }
+
+/* ---------- ポップアップ ---------- */
+dialog {
+    width: min(460px, calc(100vw - 32px));
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    padding: 24px;
+    color: var(--ink);
+    background: #fff;
+    border: 5px solid var(--ink);
+    border-radius: 30px;
+}
+dialog::backdrop { background: rgba(20, 48, 90, .6); }
+.dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.dialog-head h2 { font-family: var(--pop); font-weight: 400; font-size: 24px; }
+.close { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: var(--ice); font-size: 24px; line-height: 1; }
+.entry { padding: 16px; border-radius: 20px; background: var(--ice); }
+.entry + .entry { margin-top: 12px; background: #fff0b8; }
+.entry label { display: block; font-weight: 800; font-size: 17px; }
+.entry small { display: block; margin: 2px 0 10px; font-size: 13px; line-height: 1.5; }
+.row { display: flex; gap: 8px; }
+.row input, .send input {
+    flex: 1; min-width: 0; padding: 10px 14px; font-size: 16px;
+    background: #fff; border: 3px solid var(--ink); border-radius: 14px;
+}
+.btn {
+    flex: none; padding: 10px 18px; font-weight: 800; white-space: nowrap;
+    color: var(--ink); background: var(--sun); border: 3px solid var(--ink); border-radius: 14px;
+}
+.btn:hover { background: #ffe684; }
+.error { margin-top: 14px; padding: 10px 14px; border-radius: 14px; background: #ffe1e5; font-weight: 800; line-height: 1.5; }
+
+/* ---------- チャットのページ ---------- */
+#chat-screen { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--ice); }
+.bar {
+    display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap;
+    padding: 8px 16px; background: var(--sun); border-bottom: 4px solid var(--ink);
+}
+.brand { display: flex; align-items: center; gap: 6px; font-family: var(--pop); font-size: 19px; }
+.brand svg { width: 28px; height: 36px; }
+.word { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { padding: 3px 14px; background: #fff; border-radius: 99px; font-weight: 800; }
+.leave { margin-left: auto; padding: 6px 14px; background: #fff; }
+.main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; padding: 14px; }
+.left { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+
+.stage { flex: 1; min-height: 0; position: relative; display: flex; gap: 12px; }
+.tile { position: relative; overflow: hidden; background: var(--ink); border-radius: 24px; }
+.tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#local-video { transform: scaleX(-1); }   /* 自分だけ鏡のように映す */
+.off {
+    position: absolute; inset: 0; z-index: 1; padding: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    background: #8fd0ee; text-align: center; font-weight: 800; line-height: 1.5;
+}
+.off svg { width: 90px; height: 45%; max-height: 150px; }
+.tag {
+    position: absolute; left: 10px; bottom: 10px; z-index: 2;
+    padding: 2px 12px; border-radius: 99px; background: #fff; font-size: 13px; font-weight: 800;
+}
+/* 並べ方：大きい画面のすみに小さい画面を重ねる */
+.stage[data-view="peer"] #remote-tile, .stage[data-view="self"] #local-tile { position: absolute; inset: 0; }
+.stage[data-view="peer"] #local-tile, .stage[data-view="self"] #remote-tile {
+    position: absolute; right: 12px; bottom: 12px; z-index: 3;
+    width: clamp(104px, 26%, 240px); aspect-ratio: 4 / 3; border: 4px solid #fff; border-radius: 18px;
+}
+.stage[data-view="peer"] #local-tile video, .stage[data-view="self"] #remote-tile video,
+.stage[data-view="equal"] video { object-fit: cover; }
+.stage[data-view="peer"] #local-tile .tag, .stage[data-view="self"] #remote-tile .tag { left: 5px; bottom: 5px; padding: 0 8px; font-size: 11px; }
+.stage[data-view="peer"] #local-tile .off, .stage[data-view="self"] #remote-tile .off { font-size: 0; padding: 4px 4px 18px; }
+.stage[data-view="peer"] #local-tile .off svg, .stage[data-view="self"] #remote-tile .off svg { height: 100%; }
+.stage[data-view="equal"] .tile, .stage[data-view="solo"] .tile { flex: 1; min-width: 0; }
+#sound-btn { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 4; }
+
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.group { display: flex; gap: 8px; }
+.toggle { display: flex; align-items: center; gap: 6px; padding: 9px 14px; background: #fff; }
+.toggle[aria-pressed="true"] { background: #7ee0a5; }
+.toggle svg { width: 22px; height: 22px; }
+.toggle[aria-pressed="true"] .slash { display: none; }
+.views { padding: 0; background: #fff; border: 3px solid var(--ink); border-radius: 14px; overflow: hidden; gap: 0; }
+.views button { padding: 9px 12px; border: 0; background: none; line-height: 0; }
+.views button:focus-visible { outline-offset: -4px; }
+.views button + button { border-left: 3px solid var(--ink); }
+.views button[aria-pressed="true"] { background: var(--sun); }
+.views svg { width: 34px; height: 24px; }
+.note { font-size: 14px; line-height: 1.5; }
+
+.chat { min-height: 0; display: flex; flex-direction: column; background: #fff; border-radius: 24px; padding: 14px; }
+#messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }
+.msg { max-width: 85%; align-self: flex-start; }
+.msg.me { align-self: flex-end; }
+.msg .who { font-size: 12px; font-weight: 800; padding-left: 6px; }
+.msg.me .who { text-align: right; padding-right: 6px; }
+.msg .body { width: fit-content; padding: 8px 14px; background: var(--ice); border-radius: 6px 18px 18px 18px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.msg.host .body { background: #ffd9de; }
+.msg.me .body { margin-left: auto; background: var(--sun); border-radius: 18px 6px 18px 18px; }
+.sys { align-self: center; font-size: 13px; text-align: center; color: #4c648a; line-height: 1.5; }
+.send { display: flex; gap: 8px; }
+
+@media (max-width: 820px) {
+    .bar { padding: 6px 10px; gap: 4px 10px; }
+    .brand { font-size: 16px; }
+    .brand svg { width: 22px; height: 28px; }
+    .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px; padding: 8px; }
+    .left { gap: 8px; }
+    .toggle { padding: 8px 7px; font-size: 14px; gap: 4px; }
+    .controls { gap: 6px; } .group { gap: 6px; }
+    .views button { padding: 8px 4px; }
+    .views { gap: 0; }
+    .views svg { width: 28px; height: 20px; }
+    .chat { padding: 10px; border-radius: 18px; }
+}
+</style>
 </head>
 <body>
-<div class="container">
-    <!-- 入室画面 -->
-    <div id="join-screen">
-        <h2>ビデオ＆文字チャット</h2>
-        <p>同じ「合言葉」を入力すると繋がります</p>
-        <input type="text" id="room-input" placeholder="合言葉（例: room1）" required>
-        <br>
-        <button id="join-btn" onclick="joinRoom()">入室する</button>
+
+<!-- ペンギンの絵(色は --c で変えられる) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="penguin" viewBox="0 0 100 130">
+        <ellipse cx="34" cy="122" rx="15" ry="7" fill="#ff8a2b"/><ellipse cx="66" cy="122" rx="15" ry="7" fill="#ff8a2b"/>
+        <path d="M18 66C2 78 0 96 6 104c8-2 16-12 18-22zM82 66c16 12 18 30 12 38-8-2-16-12-18-22z" fill="#14305a"/>
+        <path d="M50 4C24 4 14 26 14 52c0 10-2 20-2 34 0 24 14 36 38 36s38-12 38-36c0-14-2-24-2-34C86 26 76 4 50 4z" fill="#14305a"/>
+        <path d="M50 36c-8-14-28-10-28 10 0 10 4 16 2 34-2 24 8 36 26 36s28-12 26-36c-2-18 2-24 2-34 0-20-20-24-28-10z" fill="#fff"/>
+        <circle cx="36" cy="44" r="5" fill="#14305a"/><circle cx="64" cy="44" r="5" fill="#14305a"/>
+        <g class="lid"><rect x="29" y="38" width="14" height="12" fill="#fff"/><rect x="57" y="38" width="14" height="12" fill="#fff"/></g>
+        <circle cx="28" cy="55" r="5" fill="#ffb3bf"/><circle cx="72" cy="55" r="5" fill="#ffb3bf"/>
+        <path d="M41 49q9-5 18 0-3 11-9 11t-9-11z" fill="#ff8a2b"/>
+        <path d="M15 64q35 16 70 0l1 12q-36 16-72 0z" fill="var(--c, #ff5d73)"/>
+        <path d="M62 78l14-3 4 24-12 3z" fill="var(--c, #ff5d73)"/>
+    </symbol>
+    <symbol id="penguin-back" viewBox="0 0 100 130">
+        <ellipse cx="34" cy="122" rx="15" ry="7" fill="#ff8a2b"/><ellipse cx="66" cy="122" rx="15" ry="7" fill="#ff8a2b"/>
+        <path d="M50 4C24 4 14 26 14 52c0 10-2 20-2 34 0 24 14 36 38 36s38-12 38-36c0-14-2-24-2-34C86 26 76 4 50 4z" fill="#14305a"/>
+        <path d="M26 74C12 84 10 100 14 108c10-2 16-14 18-24zM74 74c14 10 16 26 12 34-10-2-16-14-18-24z" fill="#264a80"/>
+        <path d="M15 62q35 12 70 0l1 13q-36 13-72 0z" fill="var(--c, #ff5d73)"/>
+    </symbol>
+</svg>
+
+<!-- ================= TOPページ ================= -->
+<main id="top-screen">
+    <div class="title">
+        <h1>ペンギン会議室</h1>
+        <p>合言葉をきめたら、すぐに集まれます。</p>
     </div>
+    <div class="sea">
+        <button class="floe" onclick="openDialog('duo')">
+            <svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+                <path d="M84 8h86a16 16 0 0 1 16 16v14a16 16 0 0 1-16 16h-22l-14 14-2-14H84a16 16 0 0 1-16-16V24A16 16 0 0 1 84 8z" fill="#fff" stroke="#14305a" stroke-width="5" stroke-linejoin="round"/>
+                <circle cx="107" cy="31" r="5" fill="#14305a"/><circle cx="127" cy="31" r="5" fill="#14305a"/><circle cx="147" cy="31" r="5" fill="#14305a"/>
+                <use href="#penguin" x="96" y="62" width="82" height="107" transform="rotate(5 137 165)"/>
+                <use href="#penguin" x="218" y="40" width="98" height="128" transform="rotate(-5 267 165)" style="--c:#2f9fd8"/>
+            </svg>
+            <span class="slab"><b>2人でチャット</b><span>カメラと音声と文字で話せます。<br>部屋に入れるのは2人だけです。</span></span>
+        </button>
+        <button class="floe" onclick="openDialog('party')">
+            <svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+                <rect x="126" y="6" width="148" height="106" rx="14" fill="#fff" stroke="#14305a" stroke-width="5"/>
+                <rect x="138" y="18" width="124" height="82" rx="6" fill="#8fd0ee"/>
+                <svg x="138" y="18" width="124" height="82" viewBox="0 0 124 82"><use href="#penguin" x="27" y="8" width="70" height="91"/></svg>
+                <use href="#penguin-back" x="44" y="80" width="68" height="89" style="--c:#2f9fd8"/>
+                <use href="#penguin-back" x="112" y="92" width="60" height="78" style="--c:#7ee0a5"/>
+                <use href="#penguin-back" x="172" y="86" width="64" height="83" style="--c:#ffd84d"/>
+                <use href="#penguin-back" x="234" y="94" width="58" height="76"/>
+                <use href="#penguin-back" x="290" y="78" width="70" height="91" style="--c:#ff8a2b"/>
+            </svg>
+            <span class="slab"><b>みんなでチャット</b><span>部屋を作った人がカメラと音声で配信。<br>文字チャットは全員が使えます。</span></span>
+        </button>
+    </div>
+</main>
 
-    <!-- チャット画面 -->
-    <div id="chat-screen">
-        <div class="top-bar">
-            <div>
-                合言葉: <strong id="current-room"></strong>
-            </div>
-            <div class="camera-controls">
-                <button id="cam-on-btn" onclick="turnCameraOn()">カメラON</button>
-                <button id="cam-off-btn" onclick="turnCameraOff()">カメラOFF</button>
-            </div>
+<!-- ================= 合言葉のポップアップ ================= -->
+<dialog id="entry-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button class="close" type="button" aria-label="閉じる" onclick="entryDialog.close()">×</button>
+    </div>
+    <form class="entry" onsubmit="enterRoom(event, 'join')">
+        <label for="join-word" id="join-label"></label>
+        <small id="join-help"></small>
+        <div class="row">
+            <input id="join-word" maxlength="30" placeholder="合言葉" autocomplete="off" required>
+            <button class="btn">入る</button>
         </div>
+    </form>
+    <form class="entry" onsubmit="enterRoom(event, 'create')">
+        <label for="create-word">部屋を作る</label>
+        <small>合言葉を決めて、来てほしい人に伝えてください。人に当てられにくい言葉が安心です。</small>
+        <div class="row">
+            <input id="create-word" maxlength="30" placeholder="新しい合言葉" autocomplete="off" required>
+            <button class="btn">作る</button>
+        </div>
+    </form>
+    <p id="dialog-error" class="error" role="alert" hidden></p>
+</dialog>
 
-        <div class="video-grid">
-            <div class="video-box">
-                <video id="local-video" autoplay playsinline muted style="display:none;"></video>
-                <div id="local-placeholder" class="video-placeholder">カメラを起動中...</div>
-                <div class="video-label">自分</div>
+<!-- ================= チャットのページ ================= -->
+<div id="chat-screen" hidden>
+    <header class="bar">
+        <div class="brand"><svg aria-hidden="true"><use href="#penguin"/></svg>ペンギン会議室</div>
+        <div class="word">合言葉 <strong id="current-word"></strong></div>
+        <div class="count" id="count" aria-live="polite"></div>
+        <button class="btn leave" onclick="leaveRoom()">退室する</button>
+    </header>
+    <div class="main">
+        <div class="left">
+            <div class="stage" id="stage" data-view="peer">
+                <div class="tile" id="remote-tile">
+                    <video id="remote-video" autoplay playsinline></video>
+                    <div class="off" id="remote-off"><svg aria-hidden="true" style="--c:#2f9fd8"><use href="#penguin"/></svg><span id="remote-off-text"></span></div>
+                    <div class="tag" id="remote-tag"></div>
+                    <button class="btn" id="sound-btn" onclick="playRemote()" hidden>タップして音を出す</button>
+                </div>
+                <div class="tile" id="local-tile">
+                    <video id="local-video" autoplay playsinline muted></video>
+                    <div class="off" id="local-off"><svg aria-hidden="true"><use href="#penguin"/></svg><span>カメラOFF</span></div>
+                    <div class="tag" id="local-tag"></div>
+                </div>
             </div>
-            <div class="video-box">
-                <video id="remote-video" autoplay playsinline style="display:none;"></video>
-                <div id="remote-placeholder" class="video-placeholder">相手の映像待ち / カメラOFF</div>
-                <div class="video-label">相手</div>
+            <div class="controls" id="controls">
+                <div class="group">
+                    <button class="btn toggle" id="cam-btn" aria-pressed="false" onclick="toggleMedia('cam')">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 11l7-4v10l-7-4"/><path class="slash" d="M3 3l18 18"/></svg>
+                        <span id="cam-text"></span>
+                    </button>
+                    <button class="btn toggle" id="mic-btn" aria-pressed="false" onclick="toggleMedia('mic')">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/><path class="slash" d="M3 3l18 18"/></svg>
+                        <span id="mic-text"></span>
+                    </button>
+                </div>
+                <div class="group views" id="views" role="group" aria-label="画面の大きさ">
+                    <button data-view="peer" onclick="setView('peer')" title="相手を大きく" aria-label="相手を大きく"><svg viewBox="0 0 34 24"><rect x="1.5" y="1.5" width="31" height="21" rx="4" fill="#2f9fd8" stroke="#14305a" stroke-width="3"/><rect x="19" y="12" width="10" height="7" rx="1.5" fill="#ff5d73"/></svg></button>
+                    <button data-view="equal" onclick="setView('equal')" title="同じ大きさ" aria-label="同じ大きさ"><svg viewBox="0 0 34 24"><rect x="1.5" y="4" width="14" height="16" rx="3" fill="#2f9fd8" stroke="#14305a" stroke-width="3"/><rect x="18.5" y="4" width="14" height="16" rx="3" fill="#ff5d73" stroke="#14305a" stroke-width="3"/></svg></button>
+                    <button data-view="self" onclick="setView('self')" title="自分を大きく" aria-label="自分を大きく"><svg viewBox="0 0 34 24"><rect x="1.5" y="1.5" width="31" height="21" rx="4" fill="#ff5d73" stroke="#14305a" stroke-width="3"/><rect x="19" y="12" width="10" height="7" rx="1.5" fill="#2f9fd8"/></svg></button>
+                </div>
             </div>
+            <p class="note" id="guest-note">カメラと音声を使えるのは配信者だけです。文字チャットで参加できます。</p>
         </div>
-
-        <div class="chat-box">
-            <div id="messages"></div>
-            <div class="input-row">
-                <input type="text" id="msg-input" placeholder="メッセージを入力..." onkeypress="if(event.key==='Enter') sendMessage()">
-                <button onclick="sendMessage()">送信</button>
-            </div>
-        </div>
+        <section class="chat" aria-label="文字チャット">
+            <div id="messages" aria-live="polite"></div>
+            <form class="send" onsubmit="sendMessage(event)">
+                <input id="msg-input" maxlength="500" placeholder="メッセージを入力" aria-label="メッセージ" autocomplete="off">
+                <button class="btn">送信</button>
+            </form>
+        </section>
     </div>
 </div>
 
 <script>
-    const socket = io();
-    let localStream = null;
-    let peerConnection = null;
-    let videoSender = null;
-    let roomName = "";
-    const myId = "ユーザー" + Math.floor(Math.random() * 1000);
-    const pendingCandidates = [];
+const $ = id => document.getElementById(id);
+const socket = io();
+const entryDialog = $('entry-dialog');
+const rtcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 
-    const rtcConfig = {
-        iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' }
-        ]
-    };
+// 再接続や再読み込みのときに、同じ人だと分かるようにするためのID
+const clientId = (() => {
+    const fresh = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    try {
+        const saved = sessionStorage.getItem('penguinId');
+        if (saved) return saved;
+        sessionStorage.setItem('penguinId', fresh);
+    } catch (e) { /* 保存できない環境ではそのまま使う */ }
+    return fresh;
+})();
 
-    function updateCameraButtons(isOn) {
-        document.getElementById('cam-on-btn').disabled = isOn;
-        document.getElementById('cam-off-btn').disabled = !isOn;
+let mode = 'duo';                       // duo(2人) / party(みんな)
+let session = null;                     // 入室中の情報 { mode, word, role }
+let roomState = { count: 0, hostId: null, media: {} };
+const local = { cam: null, mic: null }; // 自分のカメラと音声
+const peers = new Map();                // 接続相手ごとの情報
+
+const REASONS = {
+    full: 'この部屋は満室です。別の合言葉で部屋を作ってください。',
+    not_found: 'その合言葉の部屋は見つかりません。合言葉をたしかめるか、部屋を作ってください。',
+    taken: 'その合言葉はもう使われています。別の合言葉にしてください。',
+    offline: 'サーバーにつながりません。少し待ってからもう一度お試しください。',
+    invalid: '入室できませんでした。ページを読み込み直してからお試しください。'
+};
+
+/* ---------- TOPページとポップアップ ---------- */
+function openDialog(m) {
+    mode = m;
+    const duo = m === 'duo';
+    $('dialog-title').textContent = duo ? '2人でチャット' : 'みんなでチャット';
+    $('join-label').textContent = duo ? '友達の部屋に入る' : '招待された部屋に入る';
+    $('join-help').textContent = duo ? '友達から聞いた合言葉を入力してください。' : '招待された合言葉を入力してください。';
+    $('join-word').value = $('create-word').value = '';
+    showError('');
+    entryDialog.showModal();
+}
+
+function showError(text) {
+    $('dialog-error').textContent = text;
+    $('dialog-error').hidden = !text;
+}
+
+async function requestJoin(data) {
+    try {
+        return await socket.timeout(8000).emitWithAck('join', { ...data, clientId });
+    } catch (e) {
+        return { ok: false, reason: 'offline' };
     }
+}
 
-    async function startLocalCamera() {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            throw new Error("getUserMedia unavailable");
+async function enterRoom(event, action) {
+    event.preventDefault();
+    const word = $(action === 'join' ? 'join-word' : 'create-word').value.trim();
+    if (!word) return showError('合言葉を入力してください。');
+    if (!socket.connected) return showError(REASONS.offline);
+
+    const buttons = entryDialog.querySelectorAll('.btn');
+    buttons.forEach(b => b.disabled = true);
+    showError('');
+    const res = await requestJoin({ mode, action, room: word });
+    buttons.forEach(b => b.disabled = false);
+    if (!res.ok) return showError(REASONS[res.reason] || REASONS.invalid);
+
+    session = { mode, word, role: res.role };
+    entryDialog.close();
+    $('top-screen').hidden = true;
+    $('chat-screen').hidden = false;
+    $('current-word').textContent = word;
+    $('messages').replaceChildren();
+    setupScreen();
+    applyState(res.state);
+    addSystem(res.role === 'duo' ? '入室しました。'
+        : res.role === 'host' ? '部屋を作りました。あなたが配信者です。'
+        : `入室しました。あなたの名前は「${res.name}」です。`);
+    res.peers.forEach(callPeer);
+    if (res.role !== 'guest') startMedia();
+}
+
+function setupScreen() {
+    const { role } = session;
+    $('local-tile').hidden = role === 'guest';
+    $('remote-tile').hidden = role === 'host';
+    $('controls').hidden = role === 'guest';
+    $('views').hidden = role !== 'duo';
+    $('guest-note').hidden = role !== 'guest';
+    $('local-tag').textContent = role === 'host' ? '配信者(自分)' : '自分';
+    setView(role === 'duo' ? 'peer' : 'solo');
+    updateMediaButtons();
+}
+
+function setView(view) {
+    $('stage').dataset.view = view;
+    document.querySelectorAll('#views button').forEach(b =>
+        b.setAttribute('aria-pressed', b.dataset.view === view));
+}
+
+function leaveRoom() {
+    if (session.role === 'host' && !confirm('退室すると部屋が閉じて、全員が退室します。よろしいですか?')) return;
+    socket.emit('leave');
+    backToTop();
+}
+
+function backToTop(message) {
+    session = null;
+    closeAllPeers();
+    stopTrack('cam');
+    stopTrack('mic');
+    if (entryDialog.open) entryDialog.close();
+    $('chat-screen').hidden = true;
+    $('top-screen').hidden = false;
+    if (message) alert(message);
+}
+
+/* ---------- 部屋の状態(人数、カメラと音声) ---------- */
+function applyState(state) {
+    if (!session) return;
+    roomState = state;
+    $('count').textContent = session.mode === 'duo'
+        ? `${state.count} / 2人` : `${state.count}人が入室中(配信者ふくむ)`;
+
+    const remoteId = session.mode === 'party'
+        ? state.hostId : Object.keys(state.media).find(id => id !== socket.id);
+    const media = state.media[remoteId];
+    $('remote-off').hidden = !!(media && media.cam);
+    $('remote-off-text').textContent = media ? 'カメラOFF'
+        : session.mode === 'party' ? '配信者の通信が切れました。もどるのを待っています'
+        : '相手を待っています。合言葉を伝えてください';
+    $('remote-tag').textContent = (session.mode === 'party' ? '配信者' : '相手')
+        + (media ? (media.mic ? '(音声ON)' : '(音声OFF)') : '');
+}
+socket.on('room_state', applyState);
+
+/* ---------- 自分のカメラと音声 ---------- */
+const CONSTRAINTS = {
+    cam: () => session.mode === 'party' ? { width: { ideal: 640 }, height: { ideal: 480 } } : true,
+    mic: () => ({ echoCancellation: true, noiseSuppression: true })
+};
+
+async function getTracks(kinds) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new DOMException('https で開く必要があります', 'NotSupportedError');
+    }
+    const want = {};
+    if (kinds.includes('cam')) want.video = CONSTRAINTS.cam();
+    if (kinds.includes('mic')) want.audio = CONSTRAINTS.mic();
+    return (await navigator.mediaDevices.getUserMedia(want)).getTracks();
+}
+
+// 入室したときに、カメラと音声をまとめてONにする
+async function startMedia() {
+    const current = session;
+    lockMediaButtons(true);
+    let tracks = [];
+    try {
+        tracks = await getTracks(['cam', 'mic']);
+    } catch (err) {
+        // どちらかの機器がないだけなら、使えるほうだけONにする
+        if (err.name !== 'NotAllowedError' && err.name !== 'NotSupportedError') {
+            for (const kind of ['cam', 'mic']) {
+                if (session !== current) break;
+                try { tracks.push(...await getTracks([kind])); } catch (e) { /* この機器は使えない */ }
+            }
         }
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        localStream = stream;
-
-        const localVideo = document.getElementById('local-video');
-        const localPlaceholder = document.getElementById('local-placeholder');
-        localVideo.srcObject = stream;
-        localVideo.style.display = 'block';
-        localPlaceholder.style.display = 'none';
-        updateCameraButtons(true);
-        return stream;
+        if (!tracks.length && session === current) {
+            addSystem('カメラと音声はOFFです。下のボタンからONにできます。');
+        }
     }
+    await useTracks(tracks, current);
+}
 
-    async function joinRoom() {
-        const roomInput = document.getElementById('room-input');
-        const joinBtn = document.getElementById('join-btn');
-        roomName = roomInput.value.trim();
-        if (!roomName) {
-            alert("合言葉を入力してください");
+async function toggleMedia(kind) {
+    const current = session;
+    lockMediaButtons(true);
+    if (local[kind]) {
+        stopTrack(kind);
+        await sendTrack(kind);
+        reportMedia();
+        lockMediaButtons(false);
+        return;
+    }
+    let tracks = [];
+    try {
+        tracks = await getTracks([kind]);
+    } catch (err) {
+        const name = kind === 'cam' ? 'カメラ' : 'マイク';
+        if (session === current) addSystem(err.name === 'NotAllowedError'
+            ? `${name}が許可されていません。ブラウザのアドレスバーの設定から許可してください。`
+            : err.name === 'NotSupportedError'
+            ? `${name}を使うには、https で始まるアドレスで開いてください。`
+            : `${name}を使えませんでした。つながっているか、ほかのアプリが使っていないか確認してください。`);
+    }
+    await useTracks(tracks, current);
+}
+
+async function useTracks(tracks, current) {
+    if (session !== current) {          // 許可を待つ間に退室していたら使わない
+        tracks.forEach(t => t.stop());
+        return;
+    }
+    for (const track of tracks) {
+        const kind = track.kind === 'video' ? 'cam' : 'mic';
+        local[kind] = track;
+        track.onended = async () => {   // カメラが抜かれたときなど
+            if (local[kind] !== track) return;
+            stopTrack(kind);
+            await sendTrack(kind);
+            reportMedia();
+        };
+        if (kind === 'cam') $('local-video').srcObject = new MediaStream([track]);
+        await sendTrack(kind);
+    }
+    if (session !== current) return;
+    lockMediaButtons(false);
+    reportMedia();
+}
+
+function stopTrack(kind) {
+    if (local[kind]) local[kind].stop();
+    local[kind] = null;
+    if (kind === 'cam') $('local-video').srcObject = null;
+    updateMediaButtons();
+}
+
+function sendTrack(kind) {
+    return Promise.all([...peers.values()].map(peer =>
+        peer.senders[kind] && peer.senders[kind].replaceTrack(local[kind])
+            .catch(e => console.warn('replaceTrack:', e.message))));
+}
+
+function reportMedia() {
+    updateMediaButtons();
+    if (session) socket.emit('media_state', { cam: !!local.cam, mic: !!local.mic });
+}
+
+function lockMediaButtons(locked) {
+    $('cam-btn').disabled = $('mic-btn').disabled = locked;
+    updateMediaButtons();
+}
+
+function updateMediaButtons() {
+    for (const [kind, name] of [['cam', 'カメラ'], ['mic', '音声']]) {
+        $(kind + '-btn').setAttribute('aria-pressed', !!local[kind]);
+        $(kind + '-text').textContent = name + (local[kind] ? 'ON' : 'OFF');
+    }
+    $('local-off').hidden = !!local.cam;
+}
+
+/* ---------- 映像と音声の接続(WebRTC) ---------- */
+function openPeer(id) {
+    closePeer(id);
+    const pc = new RTCPeerConnection(rtcConfig);
+    const peer = { pc, senders: {}, waiting: [], ready: false };
+    peers.set(id, peer);
+
+    pc.onicecandidate = e => {
+        if (e.candidate) socket.emit('signal', { to: id, type: 'candidate', candidate: e.candidate });
+    };
+    pc.ontrack = e => {
+        if (session.role === 'host') return;
+        const video = $('remote-video');
+        if (peer.stream) return peer.stream.addTrack(e.track);
+        peer.stream = new MediaStream([e.track]);
+        video.srcObject = peer.stream;
+        playRemote();
+    };
+    pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'failed' && session.role !== 'host') {
+            addSystem('映像と音声がつながりませんでした。文字チャットは使えます。');
+        }
+        if (pc.connectionState === 'connected' && session.role === 'host') limitBitrate(peer);
+    };
+    return peer;
+}
+
+// カメラと音声の通り道を最初に両方作っておくので、ON/OFFでつなぎ直しがいらない
+function attachSenders(peer) {
+    for (const t of peer.pc.getTransceivers()) {
+        const kind = t.receiver.track.kind === 'video' ? 'cam' : 'mic';
+        t.direction = session.role === 'host' ? 'sendonly' : 'sendrecv';
+        peer.senders[kind] = t.sender;
+        if (local[kind]) t.sender.replaceTrack(local[kind]).catch(e => console.warn('replaceTrack:', e.message));
+    }
+}
+
+async function callPeer(id) {
+    const peer = openPeer(id);
+    try {
+        peer.pc.addTransceiver('audio');
+        peer.pc.addTransceiver('video');
+        attachSenders(peer);
+        await peer.pc.setLocalDescription(await peer.pc.createOffer());
+        socket.emit('signal', { to: id, type: 'offer', description: peer.pc.localDescription });
+    } catch (e) {
+        if (peers.get(id) === peer) console.error('Offer error:', e);
+    }
+}
+
+async function setRemote(peer, description) {
+    await peer.pc.setRemoteDescription(description);
+    peer.ready = true;
+    for (const c of peer.waiting.splice(0)) await peer.pc.addIceCandidate(c);
+}
+
+socket.on('signal', async data => {
+    if (!session) return;
+    let peer = peers.get(data.from);
+    try {
+        if (data.type === 'offer' && session.role !== 'host') {
+            closeAllPeers();
+            peer = openPeer(data.from);
+            await setRemote(peer, data.description);
+            if (session.role === 'duo') attachSenders(peer);
+            await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+            socket.emit('signal', { to: data.from, type: 'answer', description: peer.pc.localDescription });
+        } else if (data.type === 'answer' && peer) {
+            await setRemote(peer, data.description);
+        } else if (data.type === 'candidate' && peer && data.candidate) {
+            if (peer.ready) await peer.pc.addIceCandidate(data.candidate);
+            else peer.waiting.push(data.candidate);
+        }
+    } catch (e) {
+        if (peers.get(data.from) === peer) console.error('Signal error:', e);
+    }
+});
+
+// 配信者は人数分の映像を送るので、1人あたりの通信量をおさえる
+async function limitBitrate(peer) {
+    try {
+        const params = peer.senders.cam.getParameters();
+        if (!params.encodings || !params.encodings.length) return;
+        params.encodings[0].maxBitrate = 600000;
+        await peer.senders.cam.setParameters(params);
+    } catch (e) { console.warn('setParameters:', e.message); }
+}
+
+function closePeer(id) {
+    const peer = peers.get(id);
+    if (!peer) return;
+    peers.delete(id);
+    peer.pc.onicecandidate = peer.pc.ontrack = peer.pc.onconnectionstatechange = null;
+    peer.pc.close();
+    if (peer.stream && $('remote-video').srcObject === peer.stream) {
+        $('remote-video').srcObject = null;
+        $('sound-btn').hidden = true;
+    }
+}
+
+function closeAllPeers() {
+    [...peers.keys()].forEach(closePeer);
+}
+
+// ブラウザが音の自動再生を止めたときは、ボタンを出す
+function playRemote() {
+    $('remote-video').play().then(
+        () => { $('sound-btn').hidden = true; },
+        e => { if (e.name === 'NotAllowedError') $('sound-btn').hidden = false; });
+}
+
+/* ---------- 入退室 ---------- */
+socket.on('peer_joined', ({ id }) => {
+    if (!session) return;
+    if (session.role === 'duo') {
+        closeAllPeers();
+        addSystem('相手が入室しました。');
+    }
+    callPeer(id);
+});
+socket.on('peer_left', ({ id }) => {
+    if (!session) return;
+    closePeer(id);
+    if (session.role === 'duo') addSystem('相手が退室しました。');
+});
+socket.on('room_closed', () => {
+    if (session) backToTop('配信者が退室したので、部屋が閉じました。');
+});
+socket.on('replaced', () => {
+    if (session) backToTop('別のタブで同じ部屋に入ったので、こちらは退室しました。');
+});
+
+socket.on('disconnect', () => {
+    if (session) addSystem('通信が切れました。つなぎ直しています...');
+});
+
+// 通信が戻ったら、自動で同じ部屋に入り直す
+socket.on('connect', async () => {
+    if (!session) return;
+    const current = session;
+    closeAllPeers();
+    for (let i = 0; i < 10; i++) {
+        const res = await requestJoin({
+            mode: current.mode, action: 'rejoin', room: current.word, wasHost: current.role === 'host'
+        });
+        if (session !== current) return;
+        if (res.ok) {
+            current.role = res.role;
+            applyState(res.state);
+            addSystem('つなぎ直しました。');
+            res.peers.forEach(callPeer);
+            reportMedia();
             return;
         }
-
-        joinBtn.disabled = true;
-
-        const localVideo = document.getElementById('local-video');
-        const localPlaceholder = document.getElementById('local-placeholder');
-
-        try {
-            await startLocalCamera();
-        } catch (err) {
-            localStream = null;
-            localVideo.style.display = 'none';
-            localPlaceholder.style.display = 'block';
-            localPlaceholder.textContent = "カメラOFF（右上の「カメラON」で後から有効化できます）";
-            updateCameraButtons(false);
+        if (!socket.connected) return;  // 次の接続でもう一度ためす
+        if (res.reason !== 'not_found' && res.reason !== 'offline') {
+            return backToTop(REASONS[res.reason] || REASONS.invalid);
         }
-
-        document.getElementById('join-screen').style.display = 'none';
-        document.getElementById('chat-screen').style.display = 'block';
-        document.getElementById('current-room').textContent = roomName;
-
-        socket.emit('join', { room: roomName });
-        addSystemMessage(
-            localStream
-                ? "入室しました。相手の入室を待っています..."
-                : "カメラOFFで入室しました。文字チャットが使えます。"
-        );
+        // サーバーが再起動したときは、配信者が先に戻るのを待つ
+        await new Promise(r => setTimeout(r, 2000));
+        if (session !== current || !socket.connected) return;
     }
+    backToTop('部屋がなくなっていたので、TOPページにもどりました。');
+});
 
-    async function turnCameraOn() {
-        try {
-            const stream = await startLocalCamera();
-            const newTrack = stream.getVideoTracks()[0];
+/* ---------- 文字チャット ---------- */
+function sendMessage(event) {
+    event.preventDefault();
+    const input = $('msg-input');
+    const message = input.value.trim();
+    if (!message) return;
+    if (!socket.connected) return addSystem('通信が切れています。つながってから送信してください。');
+    socket.emit('chat_message', { message });
+    input.value = '';
+}
 
-            if (peerConnection && newTrack) {
-                if (videoSender) {
-                    await videoSender.replaceTrack(newTrack);
-                } else {
-                    const transceiver = peerConnection.getTransceivers().find(
-                        t => t.receiver && t.receiver.track && t.receiver.track.kind === 'video'
-                    );
-                    if (transceiver) {
-                        transceiver.direction = 'sendrecv';
-                        await transceiver.sender.replaceTrack(newTrack);
-                        videoSender = transceiver.sender;
-                    } else {
-                        videoSender = peerConnection.addTrack(newTrack, stream);
-                    }
-                }
-                // カメラOFF状態で接続開始していた場合のために再ネゴシエーションを送る
-                const offer = await peerConnection.createOffer();
-                await peerConnection.setLocalDescription(offer);
-                socket.emit('signal', {
-                    room: roomName,
-                    type: 'offer',
-                    offer: offer
-                });
-            }
-            addSystemMessage("自分のカメラをONにしました。");
-        } catch (err) {
-            alert("カメラを起動できませんでした。\nブラウザのアドレスバー左側の設定アイコンから「カメラ」を許可してから再度お試しください。");
-            updateCameraButtons(false);
-        }
-    }
+socket.on('chat_message', data => {
+    if (!session) return;
+    const me = data.from === socket.id;
+    const div = document.createElement('div');
+    div.className = 'msg' + (me ? ' me' : data.host ? ' host' : '');
+    const who = document.createElement('div');
+    who.className = 'who';
+    who.textContent = session.mode === 'duo' ? (me ? '自分' : '相手') : data.name + (me ? '(自分)' : '');
+    const body = document.createElement('div');
+    body.className = 'body';
+    body.textContent = data.message;
+    div.append(who, body);
+    addToChat(div);
+});
 
-    async function turnCameraOff() {
-        if (localStream) {
-            localStream.getTracks().forEach(track => track.stop());
-            localStream = null;
-        }
-        if (videoSender) {
-            try {
-                await videoSender.replaceTrack(null);
-            } catch (e) {
-                console.error("replaceTrack(null) error:", e);
-            }
-        }
+function addSystem(text) {
+    const div = document.createElement('div');
+    div.className = 'sys';
+    div.textContent = text;
+    addToChat(div);
+}
 
-        const localVideo = document.getElementById('local-video');
-        const localPlaceholder = document.getElementById('local-placeholder');
-        localVideo.srcObject = null;
-        localVideo.style.display = 'none';
-        localPlaceholder.style.display = 'block';
-        localPlaceholder.textContent = "カメラOFF中";
-        updateCameraButtons(false);
-        addSystemMessage("自分のカメラをOFFにしました。");
-    }
-
-    function createPeerConnection() {
-        if (peerConnection) return peerConnection;
-
-        const pc = new RTCPeerConnection(rtcConfig);
-        peerConnection = pc;
-
-        const videoTracks = localStream ? localStream.getVideoTracks() : [];
-        if (videoTracks.length > 0) {
-            videoSender = pc.addTrack(videoTracks[0], localStream);
-        } else {
-            const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
-            videoSender = transceiver.sender;
-        }
-
-        pc.ontrack = (event) => {
-            const remoteVideo = document.getElementById('remote-video');
-            const remotePlaceholder = document.getElementById('remote-placeholder');
-            if (event.streams && event.streams[0]) {
-                remoteVideo.srcObject = event.streams[0];
-            } else if (event.track) {
-                let inbound = remoteVideo.srcObject;
-                if (!inbound) {
-                    inbound = new MediaStream();
-                    remoteVideo.srcObject = inbound;
-                }
-                inbound.addTrack(event.track);
-            }
-            remoteVideo.style.display = 'block';
-            remotePlaceholder.style.display = 'none';
-        };
-
-        pc.onicecandidate = (event) => {
-            if (event.candidate) {
-                socket.emit('signal', {
-                    room: roomName,
-                    type: 'candidate',
-                    candidate: event.candidate
-                });
-            }
-        };
-
-        return pc;
-    }
-
-    async function flushPendingCandidates(pc) {
-        while (pendingCandidates.length > 0) {
-            const cand = pendingCandidates.shift();
-            try {
-                await pc.addIceCandidate(new RTCIceCandidate(cand));
-            } catch (e) {
-                console.error("Pending ICE candidate error:", e);
-            }
-        }
-    }
-
-    socket.on('user_joined', async () => {
-        try {
-            addSystemMessage("相手が入室しました。接続しています...");
-            const pc = createPeerConnection();
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            socket.emit('signal', {
-                room: roomName,
-                type: 'offer',
-                offer: offer
-            });
-        } catch (err) {
-            console.error("Offer creation error:", err);
-            addSystemMessage("映像接続の開始に失敗しましたが、文字チャットは利用できます。");
-        }
-    });
-
-    socket.on('signal', async (data) => {
-        try {
-            const pc = createPeerConnection();
-
-            if (data.type === 'offer') {
-                await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
-                await flushPendingCandidates(pc);
-                const answer = await pc.createAnswer();
-                await pc.setLocalDescription(answer);
-                socket.emit('signal', {
-                    room: roomName,
-                    type: 'answer',
-                    answer: answer
-                });
-            } else if (data.type === 'answer') {
-                await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
-                await flushPendingCandidates(pc);
-            } else if (data.type === 'candidate' && data.candidate) {
-                if (pc.remoteDescription && pc.remoteDescription.type) {
-                    await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
-                } else {
-                    pendingCandidates.push(data.candidate);
-                }
-            }
-        } catch (err) {
-            console.error("Signal handling error:", err);
-        }
-    });
-
-    function sendMessage() {
-        const input = document.getElementById('msg-input');
-        const text = input.value.trim();
-        if (!text) return;
-
-        socket.emit('chat_message', {
-            room: roomName,
-            sender: myId,
-            message: text
-        });
-        input.value = '';
-    }
-
-    socket.on('chat_message', (data) => {
-        const div = document.createElement('div');
-        div.className = 'msg';
-        const isMe = data.sender === myId;
-        div.innerHTML = `<span class="msg-sender">${isMe ? '自分' : '相手'}:</span><span>${escapeHtml(data.message)}</span>`;
-        const messages = document.getElementById('messages');
-        messages.appendChild(div);
-        messages.scrollTop = messages.scrollHeight;
-    });
-
-    function addSystemMessage(text) {
-        const div = document.createElement('div');
-        div.style.color = '#888';
-        div.style.fontSize = '13px';
-        div.textContent = text;
-        document.getElementById('messages').appendChild(div);
-    }
-
-    function escapeHtml(str) {
-        return str.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    }
+function addToChat(node) {
+    const box = $('messages');
+    box.append(node);
+    box.scrollTop = box.scrollHeight;
+}
 </script>
 </body>
 </html>
