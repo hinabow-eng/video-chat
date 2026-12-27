@@ -216,6 +216,14 @@ dialog::backdrop { background: rgba(20, 48, 90, .6); }
     .views svg { width: 28px; height: 20px; }
     .chat { padding: 10px; border-radius: 18px; }
 }
+
+/* スマホ：キーボードをのぞいた「見えている範囲」に画面をぴったり合わせる */
+body.fit { overflow: hidden; }
+body.fit #chat-screen { position: fixed; top: 0; left: 0; right: 0; height: var(--view-h); transform: translateY(var(--view-top)); }
+/* スマホで文字を入力している間：映像と入力欄だけにする */
+.typing .bar, .typing .controls, .typing .note, .typing #messages { display: none; }
+.typing .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 6px; padding: 6px; }
+.typing .chat { padding: 6px; border-radius: 18px; }
 </style>
 </head>
 <body>
@@ -344,8 +352,8 @@ dialog::backdrop { background: rgba(20, 48, 90, .6); }
         <section class="chat" aria-label="文字チャット">
             <div id="messages" aria-live="polite"></div>
             <form class="send" onsubmit="sendMessage(event)">
-                <input id="msg-input" maxlength="500" placeholder="メッセージを入力" aria-label="メッセージ" autocomplete="off">
-                <button class="btn">送信</button>
+                <input id="msg-input" maxlength="500" enterkeyhint="send" placeholder="メッセージを入力" aria-label="メッセージ" autocomplete="off">
+                <button class="btn" id="send-btn">送信</button>
             </form>
         </section>
     </div>
@@ -427,6 +435,7 @@ async function enterRoom(event, action) {
     $('current-word').textContent = word;
     $('messages').replaceChildren();
     setupScreen();
+    fitScreen();
     applyState(res.state);
     addSystem(res.role === 'duo' ? '入室しました。'
         : res.role === 'host' ? '部屋を作りました。あなたが配信者です。'
@@ -465,8 +474,10 @@ function backToTop(message) {
     stopTrack('cam');
     stopTrack('mic');
     if (entryDialog.open) entryDialog.close();
+    $('msg-input').blur();
     $('chat-screen').hidden = true;
     $('top-screen').hidden = false;
+    fitScreen();
     if (message) alert(message);
 }
 
@@ -769,11 +780,62 @@ socket.on('connect', async () => {
     backToTop('部屋がなくなっていたので、TOPページにもどりました。');
 });
 
+/* ---------- スマホで文字を入力するときの画面 ---------- */
+const view = window.visualViewport;
+const isTouch = matchMedia('(pointer: coarse)').matches;
+let typing = false;         // 入力中の画面にしているか
+let keyboardSeen = false;   // キーボードが出たのを確認したか
+let fullHeight = 0;         // キーボードがないときの高さ
+let lastWidth = 0;
+
+function fitScreen() {
+    const on = !!(session && isTouch && view);
+    document.body.classList.toggle('fit', on);
+    if (!on || view.scale > 1.01) return;   // 指で拡大している間はさわらない
+
+    if (view.width !== lastWidth) {         // 画面の向きが変わった
+        lastWidth = view.width;
+        fullHeight = Math.max(view.height, window.innerHeight);
+        keyboardSeen = false;
+    }
+    if (!typing) fullHeight = Math.max(fullHeight, view.height);
+    document.body.style.setProperty('--view-h', view.height + 'px');
+    document.body.style.setProperty('--view-top', view.offsetTop + 'px');
+
+    if (typing) {
+        const open = view.height < fullHeight - 120;
+        if (open) keyboardSeen = true;
+        // Androidの「戻る」などでキーボードだけ閉じたときも、元の配置に戻す
+        else if (keyboardSeen) $('msg-input').blur();
+    }
+}
+
+function setTyping(on) {
+    typing = on;
+    keyboardSeen = false;
+    $('chat-screen').classList.toggle('typing', on);
+    fitScreen();
+    if (!on) $('messages').scrollTop = $('messages').scrollHeight;
+}
+
+if (view) {
+    view.addEventListener('resize', fitScreen);
+    view.addEventListener('scroll', fitScreen);
+}
+$('msg-input').addEventListener('focus', () => {
+    // タブレットのように広い画面では、配置を変えない
+    if (isTouch && view && Math.min(innerWidth, screen.width, screen.height) <= 600) setTyping(true);
+});
+$('msg-input').addEventListener('blur', () => { if (typing) setTyping(false); });
+// 送信ボタンを押した瞬間に配置が変わって、押しそこねるのを防ぐ
+$('send-btn').addEventListener('mousedown', e => e.preventDefault());
+
 /* ---------- 文字チャット ---------- */
 function sendMessage(event) {
     event.preventDefault();
     const input = $('msg-input');
     const message = input.value.trim();
+    if (typing) input.blur();   // スマホではキーボードを閉じて、コメント欄を出す
     if (!message) return;
     if (!socket.connected) return addSystem('通信が切れています。つながってから送信してください。');
     socket.emit('chat_message', { message });
