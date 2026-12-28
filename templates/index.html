@@ -152,7 +152,16 @@ dialog::backdrop { background: rgba(20, 48, 90, .6); }
 .stage { flex: 1; min-height: 0; position: relative; display: flex; gap: 12px; }
 .tile { position: relative; overflow: hidden; background: var(--ink); border-radius: 24px; }
 .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-#local-video { transform: scaleX(-1); }   /* 自分だけ鏡のように映す */
+#local-video.mirror { transform: scaleX(-1); }   /* 自分だけ鏡のように映す(外側カメラは反転しない) */
+#flip-btn {
+    position: absolute; top: 10px; right: 10px; z-index: 5; width: 46px; height: 46px; padding: 0;
+    display: grid; place-items: center; background: #fff; border: 3px solid var(--ink); border-radius: 50%;
+}
+#flip-btn svg { width: 26px; height: 26px; }
+#cam-select {
+    max-width: 210px; padding: 9px 10px; font: inherit; font-size: 14px; color: inherit; text-overflow: ellipsis;
+    background: #fff; border: 3px solid var(--ink); border-radius: 14px;
+}
 .off {
     position: absolute; inset: 0; z-index: 1; padding: 10px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
@@ -218,7 +227,7 @@ dialog::backdrop { background: rgba(20, 48, 90, .6); }
 }
 
 /* スマホ：キーボードをのぞいた「見えている範囲」に画面をぴったり合わせる */
-body.fit { overflow: hidden; }
+body.fit { overflow: hidden; background: var(--ice); }
 body.fit #chat-screen { position: fixed; top: 0; left: 0; right: 0; height: var(--view-h); transform: translateY(var(--view-top)); }
 /* スマホで文字を入力している間：映像と入力欄だけにする */
 .typing .bar, .typing .controls, .typing .note, .typing #messages { display: none; }
@@ -329,6 +338,9 @@ body.fit #chat-screen { position: fixed; top: 0; left: 0; right: 0; height: var(
                     <div class="off" id="local-off"><svg aria-hidden="true"><use href="#penguin"/></svg><span>カメラOFF</span></div>
                     <div class="tag" id="local-tag"></div>
                 </div>
+                <button id="flip-btn" onclick="flipCamera()" title="カメラを切り替える" aria-label="内側と外側のカメラを切り替える" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4.500L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.500L20 15M20 20v-5h-5"/><circle cx="12" cy="12" r="2"/></svg>
+                </button>
             </div>
             <div class="controls" id="controls">
                 <div class="group">
@@ -340,6 +352,7 @@ body.fit #chat-screen { position: fixed; top: 0; left: 0; right: 0; height: var(
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/><path class="slash" d="M3 3l18 18"/></svg>
                         <span id="mic-text"></span>
                     </button>
+                    <select id="cam-select" aria-label="使うカメラ" onchange="selectCamera(this.value)" hidden></select>
                 </div>
                 <div class="group views" id="views" role="group" aria-label="画面の大きさ">
                     <button data-view="peer" onclick="setView('peer')" title="相手を大きく" aria-label="相手を大きく"><svg viewBox="0 0 34 24"><rect x="1.5" y="1.5" width="31" height="21" rx="4" fill="#2f9fd8" stroke="#14305a" stroke-width="3"/><rect x="19" y="12" width="10" height="7" rx="1.5" fill="#ff5d73"/></svg></button>
@@ -501,19 +514,33 @@ function applyState(state) {
 socket.on('room_state', applyState);
 
 /* ---------- 自分のカメラと音声 ---------- */
+const isTouch = matchMedia('(pointer: coarse)').matches;
+let camChoice = { facingMode: 'user' };   // 使うカメラ。スマホは内側/外側、パソコンは機器ごとに選ぶ
+
 const CONSTRAINTS = {
-    cam: () => session.mode === 'party' ? { width: { ideal: 640 }, height: { ideal: 480 } } : true,
+    cam: () => ({
+        ...(session.mode === 'party' ? { width: { ideal: 640 }, height: { ideal: 480 } } : {}),
+        ...camChoice
+    }),
     mic: () => ({ echoCancellation: true, noiseSuppression: true })
 };
 
-async function getTracks(kinds) {
+async function getTracks(kinds, switching = false) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new DOMException('https で開く必要があります', 'NotSupportedError');
     }
     const want = {};
     if (kinds.includes('cam')) want.video = CONSTRAINTS.cam();
     if (kinds.includes('mic')) want.audio = CONSTRAINTS.mic();
-    return (await navigator.mediaDevices.getUserMedia(want)).getTracks();
+    try {
+        return (await navigator.mediaDevices.getUserMedia(want)).getTracks();
+    } catch (err) {
+        // 前に選んだカメラが抜かれていたら、いつものカメラを使う
+        if (switching || err.name !== 'OverconstrainedError' || !want.video) throw err;
+        camChoice = { facingMode: 'user' };
+        want.video = CONSTRAINTS.cam();
+        return (await navigator.mediaDevices.getUserMedia(want)).getTracks();
+    }
 }
 
 // 入室したときに、カメラと音声をまとめてONにする
@@ -576,12 +603,65 @@ async function useTracks(tracks, current) {
             await sendTrack(kind);
             reportMedia();
         };
-        if (kind === 'cam') $('local-video').srcObject = new MediaStream([track]);
+        if (kind === 'cam') {
+            $('local-video').srcObject = new MediaStream([track]);
+            $('local-video').classList.toggle('mirror', track.getSettings().facingMode !== 'environment');
+        }
         await sendTrack(kind);
     }
     if (session !== current) return;
     lockMediaButtons(false);
     reportMedia();
+    refreshCameras();
+}
+
+/* カメラの切り替え：2つ以上あって、カメラがONのときだけ出す */
+let cameraCount = 0;
+
+async function refreshCameras() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    const cams = (await navigator.mediaDevices.enumerateDevices())
+        .filter(d => d.kind === 'videoinput' && d.deviceId);
+    cameraCount = cams.length;
+    $('cam-select').replaceChildren(...cams.map((d, i) => new Option(d.label || `カメラ${i + 1}`, d.deviceId)));
+    updateMediaButtons();
+}
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', () => { if (session) refreshCameras(); });
+}
+
+function flipCamera() {
+    const facing = local.cam && local.cam.getSettings().facingMode === 'environment' ? 'user' : 'environment';
+    return switchCamera({ facingMode: { exact: facing } }, { facingMode: facing });
+}
+
+function selectCamera(id) {
+    return switchCamera({ deviceId: { exact: id } }, { deviceId: { exact: id } });
+}
+
+// request: 今すぐ使うカメラの指定 / remember: 次にカメラをONにするときの指定
+async function switchCamera(request, remember) {
+    if (!local.cam) return;
+    const current = session;
+    const before = camChoice;
+    lockMediaButtons(true);
+    local.cam.stop();       // スマホは同時に2つのカメラを開けないので、先に止める
+    let tracks = [];
+    try {
+        camChoice = request;
+        tracks = await getTracks(['cam'], true);
+        camChoice = remember;
+    } catch (err) {
+        camChoice = before;
+        if (session !== current) return;
+        addSystem('カメラを切り替えられませんでした。ほかのアプリが使っていないか確認してください。');
+        try { tracks = await getTracks(['cam']); } catch (e) { /* 元のカメラも開けない */ }
+        if (session === current && !tracks.length) {
+            stopTrack('cam');
+            await sendTrack('cam');
+        }
+    }
+    await useTracks(tracks, current);
 }
 
 function stopTrack(kind) {
@@ -603,7 +683,7 @@ function reportMedia() {
 }
 
 function lockMediaButtons(locked) {
-    $('cam-btn').disabled = $('mic-btn').disabled = locked;
+    for (const id of ['cam-btn', 'mic-btn', 'flip-btn', 'cam-select']) $(id).disabled = locked;
     updateMediaButtons();
 }
 
@@ -613,6 +693,10 @@ function updateMediaButtons() {
         $(kind + '-text').textContent = name + (local[kind] ? 'ON' : 'OFF');
     }
     $('local-off').hidden = !!local.cam;
+    const canSwitch = !!local.cam && cameraCount > 1;
+    $('flip-btn').hidden = !(canSwitch && isTouch);
+    $('cam-select').hidden = !(canSwitch && !isTouch);
+    if (local.cam) $('cam-select').value = local.cam.getSettings().deviceId || '';
 }
 
 /* ---------- 映像と音声の接続(WebRTC) ---------- */
@@ -781,52 +865,117 @@ socket.on('connect', async () => {
 });
 
 /* ---------- スマホで文字を入力するときの画面 ---------- */
+// キーボードが出入りする途中の高さに合わせると画面がガタつくので、
+// 「開いたあとの高さ」「閉じたあとの高さ」を先に決めて、1回で配置する。
 const view = window.visualViewport;
-const isTouch = matchMedia('(pointer: coarse)').matches;
-let typing = false;         // 入力中の画面にしているか
-let keyboardSeen = false;   // キーボードが出たのを確認したか
+let typing = false;         // 入力中の配置にしているか
+let phase = 'idle';         // idle / opening(出てくる途中) / open / closing(しまう途中)
+let phaseTimer = 0;
+let settleTimer = 0;
 let fullHeight = 0;         // キーボードがないときの高さ
+let shownHeight = 0;        // いま画面に使っている高さ
 let lastWidth = 0;
+const keyboardSizes = {};   // 画面の向きごとの、前回のキーボードの高さ
+try { Object.assign(keyboardSizes, JSON.parse(localStorage.getItem('penguinKeyboard'))); } catch (e) { /* 初回など */ }
+
+const orientation = () => view.width > fullHeight ? 'wide' : 'tall';
+
+function showHeight(height) {
+    shownHeight = height;
+    document.body.style.setProperty('--view-h', height + 'px');
+}
+
+function setPhase(next, ms, then) {
+    phase = next;
+    clearTimeout(phaseTimer);
+    clearTimeout(settleTimer);
+    if (then) phaseTimer = setTimeout(then, ms);
+}
 
 function fitScreen() {
     const on = !!(session && isTouch && view);
     document.body.classList.toggle('fit', on);
     if (!on || view.scale > 1.01) return;   // 指で拡大している間はさわらない
+    document.body.style.setProperty('--view-top', view.offsetTop + 'px');
 
     if (view.width !== lastWidth) {         // 画面の向きが変わった
         lastWidth = view.width;
         fullHeight = Math.max(view.height, window.innerHeight);
-        keyboardSeen = false;
+        if (phase === 'open') setPhase('opening', 1200, keyboardMissing);
     }
-    if (!typing) fullHeight = Math.max(fullHeight, view.height);
-    document.body.style.setProperty('--view-h', view.height + 'px');
-    document.body.style.setProperty('--view-top', view.offsetTop + 'px');
+    const keyboardOpen = view.height < fullHeight - 120;
 
-    if (typing) {
-        const open = view.height < fullHeight - 120;
-        if (open) keyboardSeen = true;
+    if (phase === 'opening') {
+        // 予想より大きいキーボードなら、入力欄が隠れないようすぐ合わせる。それ以外は動きが止まってから
+        if (keyboardOpen && view.height < shownHeight) showHeight(view.height);
+        clearTimeout(settleTimer);
+        if (keyboardOpen) settleTimer = setTimeout(keyboardSettled, 150);
+    } else if (phase === 'open') {
         // Androidの「戻る」などでキーボードだけ閉じたときも、元の配置に戻す
-        else if (keyboardSeen) $('msg-input').blur();
+        if (!keyboardOpen) $('msg-input').blur();
+        else showHeight(view.height);       // 変換候補の行が増えたときなど
+    } else if (phase === 'closing') {
+        clearTimeout(settleTimer);          // 動きが止まってから、実際の高さに合わせる
+        if (!keyboardOpen) settleTimer = setTimeout(() => { setPhase('idle'); fitScreen(); }, 150);
+    } else if (keyboardOpen && document.activeElement === $('msg-input') && canType()) {
+        startTyping();
+    } else {
+        fullHeight = view.height;
+        showHeight(view.height);
     }
 }
 
-function setTyping(on) {
+function keyboardSettled() {
+    setPhase('open');
+    showHeight(view.height);
+    keyboardSizes[orientation()] = Math.round(fullHeight - view.height);
+    try { localStorage.setItem('penguinKeyboard', JSON.stringify(keyboardSizes)); } catch (e) { /* 保存できなくてもよい */ }
+}
+
+// 外付けキーボードなどで画面のキーボードが出ないときは、ふつうの配置に戻す
+function keyboardMissing() {
+    setPhase('idle');
+    changeLayout(false, fullHeight);
+}
+
+// 映像の位置が変わるときは、飛ばずにすっと動かす
+function changeLayout(on, height) {
+    const stage = $('stage');
+    const before = stage.getBoundingClientRect().top;
     typing = on;
-    keyboardSeen = false;
     $('chat-screen').classList.toggle('typing', on);
-    fitScreen();
+    showHeight(height);
+    const moved = before - stage.getBoundingClientRect().top;
+    if (moved && stage.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        stage.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+    }
     if (!on) $('messages').scrollTop = $('messages').scrollHeight;
+}
+
+// タブレットのように広い画面では、配置を変えない
+function canType() {
+    return isTouch && view && Math.min(innerWidth, screen.width, screen.height) <= 600;
+}
+
+function startTyping() {
+    const keyboard = keyboardSizes[orientation()] || fullHeight * .48;
+    setPhase('opening', 1200, keyboardMissing);
+    changeLayout(true, Math.max(120, Math.min(fullHeight - keyboard, fullHeight - 120)));
+    fitScreen();
+}
+
+function stopTyping() {
+    setPhase('closing', 800, () => { setPhase('idle'); fitScreen(); });
+    changeLayout(false, fullHeight);
+    fitScreen();
 }
 
 if (view) {
     view.addEventListener('resize', fitScreen);
     view.addEventListener('scroll', fitScreen);
 }
-$('msg-input').addEventListener('focus', () => {
-    // タブレットのように広い画面では、配置を変えない
-    if (isTouch && view && Math.min(innerWidth, screen.width, screen.height) <= 600) setTyping(true);
-});
-$('msg-input').addEventListener('blur', () => { if (typing) setTyping(false); });
+$('msg-input').addEventListener('focus', () => { if (canType()) startTyping(); });
+$('msg-input').addEventListener('blur', () => { if (typing) stopTyping(); });
 // 送信ボタンを押した瞬間に配置が変わって、押しそこねるのを防ぐ
 $('send-btn').addEventListener('mousedown', e => e.preventDefault());
 
